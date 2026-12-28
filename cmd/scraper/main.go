@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,18 +11,31 @@ import (
 	"path/filepath"
 
 	"github.com/PiotrSacharuk/docscout/internal/parser"
+	"github.com/PiotrSacharuk/docscout/internal/store"
 )
 
 func main() {
 	dir := flag.String("dir", ".", "directory with Markdown files")
 	flag.Parse()
 
-	if err := filepath.WalkDir(*dir, printTitle); err != nil {
+	ctx := context.Background()
+	db, err := store.New(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	// The closure gives the callback access to ctx and db.
+	err = filepath.WalkDir(*dir, func(path string, d fs.DirEntry, err error) error {
+		return saveFile(ctx, db, path, d, err)
+	})
+	if err != nil {
 		log.Fatal(err)
 	}
 }
 
-func printTitle(path string, d fs.DirEntry, err error) error {
+// parses a single Markdown file and stores it
+func saveFile(ctx context.Context, db *store.Store, path string, d fs.DirEntry, err error) error {
 	if err != nil {
 		return err
 	}
@@ -47,6 +61,5 @@ func printTitle(path string, d fs.DirEntry, err error) error {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
 
-	fmt.Println(doc.Title)
-	return nil
+	return db.Save(ctx, path, doc)
 }

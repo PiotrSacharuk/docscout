@@ -1,0 +1,17 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: docscout
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: docscout
+    ports:
+      - "127.0.0.1:5432:5432" # reachable only from this machine
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docscout -d docscout"]
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata:
