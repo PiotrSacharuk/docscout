@@ -7,22 +7,22 @@ import (
 	"testing"
 )
 
-func TestParse(t *testing.T) {
-	f, err := os.Open("testdata/install.md")
+func TestParse(test *testing.T) {
+	file, err := os.Open("testdata/install.md")
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
-	defer f.Close()
+	defer file.Close()
 
-	doc, err := Parse(f)
+	document, err := Parse(file)
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
-	if doc.Title != "Installing Helm" {
-		t.Errorf("title = %q", doc.Title)
+	if document.Title != "Installing Helm" {
+		test.Errorf("title = %q", document.Title)
 	}
-	if !strings.HasPrefix(doc.Body, "This guide") {
-		t.Errorf("body = %q", doc.Body)
+	if !strings.HasPrefix(document.Body, "This guide") {
+		test.Errorf("body = %q", document.Body)
 	}
 }
 

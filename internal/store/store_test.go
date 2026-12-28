@@ -8,43 +8,44 @@ import (
 	"github.com/PiotrSacharuk/docscout/internal/parser"
 )
 
-func TestSaveUpserts(t *testing.T) {
-	url := os.Getenv("DATABASE_URL")
-	if url == "" {
+func TestSaveUpserts(test *testing.T) {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
 		if os.Getenv("CI") != "" {
-			t.Fatal("DATABASE_URL is not set in CI")
+			test.Fatal("DATABASE_URL is not set in CI")
 		}
-		t.Skip("DATABASE_URL is not set")
+		test.Skip("DATABASE_URL is not set")
 	}
 
-	ctx := context.Background()
-	s, err := New(ctx, url)
+	testContext := context.Background()
+	store, err := New(testContext, databaseURL)
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
-	t.Cleanup(s.Close)
+	test.Cleanup(store.Close)
 
-	const path = "test/upsert.md"
-	t.Cleanup(func() { // cleanups run last-in, first-out
-		if _, err := s.pool.Exec(ctx, "DELETE FROM documents WHERE path = $1", path); err != nil {
-			t.Error(err)
+	const testPath = "test/upsert.md"
+	test.Cleanup(func() { // cleanups run last-in, first-out
+		if _, err := store.pool.Exec(testContext, "DELETE FROM documents WHERE path = $1", testPath); err != nil {
+			test.Error(err)
 		}
 	})
 
 	for _, title := range []string{"Old", "New"} {
-		if err := s.Save(ctx, path, parser.Document{Title: title, Body: "text"}); err != nil {
-			t.Fatal(err)
+		document := parser.Document{Title: title, Body: "text"}
+		if err := store.Save(testContext, testPath, document); err != nil {
+			test.Fatal(err)
 		}
 	}
 
-	var count int
-	var title string
-	err = s.pool.QueryRow(ctx,
-		"SELECT count(*), max(title) FROM documents WHERE path = $1", path).Scan(&count, &title)
+	var rowCount int
+	var savedTitle string
+	err = store.pool.QueryRow(testContext,
+		"SELECT count(*), max(title) FROM documents WHERE path = $1", testPath).Scan(&rowCount, &savedTitle)
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
-	if count != 1 || title != "New" {
-		t.Errorf("count = %d, title = %q; want 1, New", count, title)
+	if rowCount != 1 || savedTitle != "New" {
+		test.Errorf("count = %d, title = %q; want 1, New", rowCount, savedTitle)
 	}
 }

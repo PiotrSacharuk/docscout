@@ -19,13 +19,13 @@ type Store struct {
 }
 
 // New connects to the db and applies the schema
-func New(ctx context.Context, connString string) (*Store, error) {
-	pool, err := pgxpool.New(ctx, connString)
+func New(connectContext context.Context, databaseURL string) (*Store, error) {
+	pool, err := pgxpool.New(connectContext, databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("create pool: %w", err)
 	}
 
-	if _, err := pool.Exec(ctx, schema); err != nil {
+	if _, err := pool.Exec(connectContext, schema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
@@ -33,12 +33,12 @@ func New(ctx context.Context, connString string) (*Store, error) {
 }
 
 // Save inserts a document or updates the one with the same path.
-func (s *Store) Save(ctx context.Context, path string, doc parser.Document) error {
-	_, err := s.pool.Exec(ctx, `
+func (store *Store) Save(queryContext context.Context, path string, document parser.Document) error {
+	_, err := store.pool.Exec(queryContext, `
 		INSERT INTO documents (path, title, body) VALUES ($1, $2, $3)
 		ON CONFLICT (path) DO UPDATE
 		SET title = EXCLUDED.title, body = EXCLUDED.body, updated_at = now()`,
-		path, doc.Title, doc.Body)
+		path, document.Title, document.Body)
 	if err != nil {
 		return fmt.Errorf("save %s: %w", path, err)
 	}
@@ -46,6 +46,6 @@ func (s *Store) Save(ctx context.Context, path string, doc parser.Document) erro
 }
 
 // Close releases all connections.
-func (s *Store) Close() {
-	s.pool.Close()
+func (store *Store) Close() {
+	store.pool.Close()
 }
