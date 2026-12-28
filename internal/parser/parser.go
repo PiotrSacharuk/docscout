@@ -17,26 +17,26 @@ type Document struct {
 }
 
 // Parse reads a Markdown file with front matter.
-func Parse(r io.Reader) (Document, error) {
-	raw, err := io.ReadAll(r)
+func Parse(reader io.Reader) (Document, error) {
+	content, err := io.ReadAll(reader)
 	if err != nil {
 		return Document{}, err
 	}
 	// Normalize Windows line endings.
-	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	text := strings.ReplaceAll(string(content), "\r\n", "\n")
 
-	rest, ok := strings.CutPrefix(text, "---\n")
-	if !ok {
+	afterOpening, hasOpening := strings.CutPrefix(text, "---\n")
+	if !hasOpening {
 		return Document{}, ErrNoTitle
 	}
-	header, body, ok := strings.Cut(rest, "\n---\n")
-	if !ok {
+	header, body, hasClosing := strings.Cut(afterOpening, "\n---\n")
+	if !hasClosing {
 		return Document{}, ErrNoTitle
 	}
 
 	for _, line := range strings.Split(header, "\n") {
-		if value, ok := strings.CutPrefix(line, "title:"); ok {
-			title := strings.Trim(strings.TrimSpace(value), `"'`)
+		if rawTitle, isTitleLine := strings.CutPrefix(line, "title:"); isTitleLine {
+			title := strings.Trim(strings.TrimSpace(rawTitle), `"'`)
 			if title != "" {
 				return Document{Title: title, Body: strings.TrimSpace(body)}, nil
 			}

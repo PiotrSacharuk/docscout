@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,34 +11,51 @@ import (
 	"path/filepath"
 
 	"github.com/PiotrSacharuk/docscout/internal/parser"
+	"github.com/PiotrSacharuk/docscout/internal/store"
 )
 
 func main() {
-	dir := flag.String("dir", ".", "directory with Markdown files")
+	documentsDir := flag.String("dir", ".", "directory with Markdown files")
 	flag.Parse()
 
-	if err := filepath.WalkDir(*dir, printTitle); err != nil {
+	appContext := context.Background()
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		log.Fatal("DATABASE_URL is not set")
+	}
+	documentStore, err := store.New(appContext, databaseURL)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer documentStore.Close()
+
+	// The closure gives the callback access to ctx and db.
+	err = filepath.WalkDir(*documentsDir, func(path string, entry fs.DirEntry, walkErr error) error {
+		return saveFile(appContext, documentStore, path, entry, walkErr)
+	})
+	if err != nil {
 		log.Fatal(err)
 	}
 }
 
-func printTitle(path string, d fs.DirEntry, err error) error {
-	if err != nil {
-		return err
+// parses a single Markdown file and stores it
+func saveFile(appContext context.Context, documentStore *store.Store, path string, entry fs.DirEntry, walkErr error) error {
+	if walkErr != nil {
+		return walkErr
 	}
 
-	ext := filepath.Ext(path)
-	if d.IsDir() || (ext != ".md" && ext != ".mdx") {
+	extension := filepath.Ext(path)
+	if entry.IsDir() || (extension != ".md" && extension != ".mdx") {
 		return nil
 	}
 
-	f, err := os.Open(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer file.Close()
 
-	doc, err := parser.Parse(f)
+	document, err := parser.Parse(file)
 	if errors.Is(err, parser.ErrNoTitle) {
 		log.Printf("skipping %s: %v", path, err)
 		return nil
@@ -47,6 +65,5 @@ func printTitle(path string, d fs.DirEntry, err error) error {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
 
-	fmt.Println(doc.Title)
-	return nil
+	return documentStore.Save(appContext, path, document)
 }
