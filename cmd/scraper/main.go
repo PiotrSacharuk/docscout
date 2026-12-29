@@ -31,7 +31,7 @@ func main() {
 
 	// The closure gives the callback access to ctx and db.
 	err = filepath.WalkDir(*documentsDir, func(path string, entry fs.DirEntry, walkErr error) error {
-		return saveFile(appContext, documentStore, path, entry, walkErr)
+		return saveFile(appContext, documentStore, *documentsDir, path, entry, walkErr)
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -39,7 +39,7 @@ func main() {
 }
 
 // parses a single Markdown file and stores it
-func saveFile(appContext context.Context, documentStore *store.Store, path string, entry fs.DirEntry, walkErr error) error {
+func saveFile(appContext context.Context, documentStore *store.Store, rootDir string, path string, entry fs.DirEntry, walkErr error) error {
 	if walkErr != nil {
 		return walkErr
 	}
@@ -65,5 +65,10 @@ func saveFile(appContext context.Context, documentStore *store.Store, path strin
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
 
-	return documentStore.Save(appContext, path, document)
+	key, err := documentPath(rootDir, path)
+	if err != nil {
+		return err
+	}
+
+	return documentStore.Save(appContext, key, document)
 }
