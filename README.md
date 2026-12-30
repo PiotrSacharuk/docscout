@@ -84,3 +84,17 @@ docker compose down -v
 ```
 
 Images published to GHCR are not affected.
+
+## GitOps with Argo CD
+
+Argo CD watches `master` and deploys the chart to `staging` and `prod`.
+Application definitions are in `deploy/argocd`.
+
+```bash
+kubectl apply -f deploy/argocd/
+```
+
+Each namespace needs its own `database` Secret. To release a version, change
+`imageTag` in the environment's values file through a pull request: first
+`values-staging.yaml`, then, after verification, `values-prod.yaml`.
+Argo CD must be installed first (v3.6.7).
