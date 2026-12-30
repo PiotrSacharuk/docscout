@@ -119,5 +119,5 @@ jobs:
         run: |
           cosign sign --yes "$IMAGE"
           cosign verify "$IMAGE" \
-            --certificate-identity "$IDENTITY"
-            --cerrificate-oidc-issuer https://token.actions.githubusercontent.com
+            --certificate-identity "$IDENTITY" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
