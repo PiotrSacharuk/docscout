@@ -1,0 +1,4 @@
+apiVersion: v2
+name: docscout
+description: Search engine for DevOps documentation
+version: 0.1.0

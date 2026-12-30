@@ -121,3 +121,22 @@ jobs:
           cosign verify "$IMAGE" \
             --certificate-identity "$IDENTITY" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Lint and validate the chart
+        run: |
+          set -euo pipefail
+          for environment in staging prod; do
+            values="deploy/helm/docscout/values-$environment.yaml"
+            helm lint deploy/helm/docscout --strict -f "$values"
+            helm template docscout deploy/helm/docscout -f "$values" |
+              go run github.com/yannh/kubeconform/cmd/kubeconform@v0.7.0 -strict -summary
+          done

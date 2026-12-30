@@ -2,9 +2,8 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: scraper
-  namespace: docscout
 spec:
-  schedule: "0 3 * * *" # daily at 3:00
+  schedule: {{ .Values.scraper.schedule | quote }}
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
@@ -20,7 +19,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: scraper
-              image: ghcr.io/piotrsacharuk/docscout-scraper:ca386b8be886f287aaa7b569a93d7897a2a98fda
+              image: ghcr.io/piotrsacharuk/docscout-scraper:{{ required "imageTag is required" .Values.imageTag }}
               args:
                 - -url=https://github.com/helm/helm-www/archive/refs/heads/main.zip
                 - -subdir=helm-www-main/docs
