@@ -45,10 +45,10 @@ jobs:
         run: |
           # Same manifest as staging, but pinned to this commit and its images.
           kubectl patch --local -f deploy/argocd/staging.yaml --type merge -o yaml \
-            -p "{\"spec\":{\"source\":{\"targetRevision\":\"$SHA\",\"helm\":{\"parameters\":[{\"name\":\"imageTag\",\"value\":\"$SHA\",\"forceString\":true}]}}}}}" |
+            -p "{\"spec\":{\"source\":{\"targetRevision\":\"$SHA\",\"helm\":{\"parameters\":[{\"name\":\"imageTag\",\"value\":\"$SHA\",\"forceString\":true}]}}}}" |
             kubectl apply -f -
 
-      - name: Wait for Argo CD
+      - name: Wait for ArgoCD
         run: |
           app=application/docscout-staging
           kubectl -n argocd wait $app --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m
