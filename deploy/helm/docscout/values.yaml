@@ -1,0 +1,6 @@
+# Set per environment: the commit SHA of the published images.
+imageTag: ""
+api:
+  replicas: 1
+scraper:
+  schedule: "0 3 * * *"

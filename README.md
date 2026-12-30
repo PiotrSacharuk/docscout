@@ -54,32 +54,24 @@ Images are tagged with the commit SHA: `ghcr.io/piotrsacharuk/docscout-<api|scra
 
 ## Running on kind
 
-Requires `kind`, `kubectl` and `openssl`. Manifests are in `deploy/k8s`.
+The Helm chart is in `deploy/helm/docscout`, with values for `staging` and `prod`.
 
 ```bash
 kind create cluster --name docscout
-kubectl apply -f deploy/k8s/namespace.yaml
-
-# The password lives only in the cluster, never in Git.
+kubectl create namespace docscout-staging
 DB_PASSWORD="$(openssl rand -hex 16)"
-kubectl -n docscout create secret generic database \
+kubectl -n docscout-staging create secret generic database \
   --from-literal=password="$DB_PASSWORD" \
   --from-literal=url="postgres://docscout:$DB_PASSWORD@postgres:5432/docscout"
 
-kubectl apply -f deploy/k8s/
-kubectl -n docscout rollout status statefulset/postgres
-kubectl -n docscout rollout status deployment/api
-
-# Load the data without waiting for the nightly schedule.
-kubectl -n docscout create job scraper-manual --from=cronjob/scraper
-kubectl -n docscout wait --for=condition=complete job/scraper-manual --timeout=5m
-
-kubectl -n docscout port-forward service/api 8080:80
+helm upgrade --install docscout deploy/helm/docscout -n docscout-staging \
+  -f deploy/helm/docscout/values-staging.yaml --wait
+kubectl -n docscout-staging create job scraper-manual --from=cronjob/scraper
+kubectl -n docscout-staging port-forward service/api 8080:80
 ```
 
-In a second terminal: `curl "http://localhost:8080/search?q=rollback"`.
-
-This PostgreSQL setup is for demonstration only: single replica, no backups.
+For production, use `docscout-prod` and `values-prod.yaml`.
+CI lints the chart and validates the rendered manifests with kubeconform.
 
 ## Cleanup
 
