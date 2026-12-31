@@ -1,0 +1,87 @@
+name: post-merge
+
+on:
+  workflow_run:
+    workflows: [ci] # run after ci has published the images
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  argocd:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      NAMESPACE: docscout-staging
+      ARGOCD_VERSION: v3.6.7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT_SHA }}
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Verify image signatures
+        run: |
+          for target in api scraper; do
+            cosign verify "ghcr.io/piotrsacharuk/docscout-$target:$COMMIT_SHA" \
+              --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/ci.yml@refs/heads/master" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          done
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1.14.0
+
+      - name: Install ArgoCD
+        run: |
+          kubectl create namespace argocd
+          kubectl apply -n argocd --server-side --force-conflicts \
+            -f "https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD_VERSION/manifests/install.yaml"
+          kubectl -n argocd rollout status deployment/argocd-repo-server --timeout=5m
+          kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=5m
+
+      - name: Create database secret
+        run: |
+          kubectl create namespace "$NAMESPACE"
+          password="$(openssl rand -hex 16)"
+          kubectl -n "$NAMESPACE" create secret generic database \
+            --from-literal=password="$password" \
+            --from-literal=url="postgres://docscout:$password@postgres:5432/docscout?sslmode=disable"
+
+      - name: Deploy the tested commit
+        run: |
+          # Same manifest as staging, but pinned to this commit and its images.
+          kubectl patch --local -f deploy/argocd/staging.yaml --type merge -o yaml \
+            -p "{\"spec\":{\"source\":{\"targetRevision\":\"$COMMIT_SHA\",\"helm\":{\"parameters\":[{\"name\":\"imageTag\",\"value\":\"$COMMIT_SHA\",\"forceString\":true}]}}}}" |
+            kubectl apply -f -
+
+      - name: Wait for ArgoCD
+        run: |
+          application=application/docscout-staging
+          kubectl -n argocd wait $application --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m
+          kubectl -n "$NAMESPACE" rollout status statefulset/postgres --timeout=5m
+          kubectl -n "$NAMESPACE" rollout status deployment/api --timeout=5m
+          kubectl -n argocd wait $application --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m
+
+      - name: Smoke test
+        run: |
+          kubectl -n "$NAMESPACE" create job scrape-now --from=cronjob/scraper
+          kubectl -n "$NAMESPACE" wait job/scrape-now --for=condition=complete --timeout=8m
+          kubectl -n "$NAMESPACE" port-forward service/api 8080:80 &
+          curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://localhost:8080/healthz
+          curl -fsS 'http://localhost:8080/search?q=helm' | jq -e 'length > 0'
+
+      - name: Show diagnostics
+        if: failure()
+        run: |
+          kubectl -n argocd describe application docscout-staging || true
+          kubectl -n "$NAMESPACE" get all || true
+          kubectl -n "$NAMESPACE" describe pods || true
+          kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp || true
+          kubectl -n "$NAMESPACE" logs deployment/api --tail=100 || true
+          kubectl -n "$NAMESPACE" logs job/scrape-now --tail=100 || true

@@ -140,3 +140,47 @@ jobs:
             helm template docscout deploy/helm/docscout -f "$values" |
               go run github.com/yannh/kubeconform/cmd/kubeconform@v0.7.0 -strict -summary
           done
+
+  e2e:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Create cluster
+        run: kind create cluster --name e2e
+
+      - name: Build and load images from this commit
+        run: |
+          for target in api scraper; do
+            image="ghcr.io/piotrsacharuk/docscout-$target:e2e"
+            docker build --target "$target" --tag "$image" .
+            kind load docker-image "$image" --name e2e
+          done
+
+      - name: Deploy the chart
+        run: |
+          kubectl create namespace docscout
+          password="$(openssl rand -hex 16)"
+          kubectl -n docscout create secret generic database \
+            --from-literal=password="$password" \
+            --from-literal=url="postgres://docscout:$password@postgres:5432/docscout"
+          helm install docscout deploy/helm/docscout -n docscout \
+            --set imageTag=e2e --wait --timeout 5m
+
+      - name: Load data and search
+        run: |
+          kubectl -n docscout create job scraper-e2e --from=cronjob/scraper
+          kubectl -n docscout wait --for=condition=complete job/scraper-e2e --timeout=5m
+          kubectl -n docscout port-forward service/api 8080:80 &
+          # Fails if the result list is empty.
+          curl --fail --silent --retry 10 --retry-delay 2 --retry-connrefused \
+            "http://localhost:8080/search?q=rollback" | grep '"title"'
+
+      - name: Show diagnostics
+        if: failure()
+        run: |
+          kubectl -n docscout get pods,jobs
+          kubectl -n docscout describe pods
+          kubectl -n docscout logs deployment/api --tail=50
+          kubectl -n docscout logs job/scraper-e2e --tail=50

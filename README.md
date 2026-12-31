@@ -98,3 +98,15 @@ Each namespace needs its own `database` Secret. To release a version, change
 `imageTag` in the environment's values file through a pull request: first
 `values-staging.yaml`, then, after verification, `values-prod.yaml`.
 Argo CD must be installed first (v3.6.7).
+
+## End-to-end test
+
+The `e2e` CI job creates a kind cluster, deploys the Helm chart with images
+built from the commit, runs the scraper and queries `/search`.
+It downloads the Helm documentation from GitHub, so an outage there can fail it.
+
+## Post-merge verification
+
+After `ci` succeeds on `master`, the `post-merge` workflow verifies the image
+signatures, deploys the published images with Argo CD to a temporary kind
+cluster and runs a smoke test. It detects problems but does not block them.
