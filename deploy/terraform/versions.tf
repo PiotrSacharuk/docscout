@@ -1,0 +1,10 @@
+terraform {
+  required_version = ">= 1.17"
+
+  required_providers {
+    kind       = { source = "tehcyx/kind", version = "~> 0.13.0" }
+    helm       = { source = "hashicorp/helm", version = "~> 3.3" }
+    kubernetes = { source = "hashicorp/kubernetes", version = "~> 3.0" }
+    random     = { source = "hashicorp/random", version = "~> 3.9" }
+  }
+}
