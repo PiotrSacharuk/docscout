@@ -154,7 +154,7 @@ jobs:
         run: |
           for target in api scraper; do
             image="ghcr.io/piotrsacharuk/docscout-$target:e2e"
-            docker build --target "$target" --tag "$image"
+            docker build --target "$target" --tag "$image" .
             kind load docker-image "$image" --name e2e
           done
 
