@@ -110,3 +110,19 @@ It downloads the Helm documentation from GitHub, so an outage there can fail it.
 After `ci` succeeds on `master`, the `post-merge` workflow verifies the image
 signatures, deploys the published images with Argo CD to a temporary kind
 cluster and runs a smoke test. It detects problems but does not block them.
+## Local environment with Terraform
+
+Creates the kind cluster, ArgoCD, both namespaces and their database secrets.
+It replaces the manual setup steps described above.
+
+```bash
+terraform -chdir=deploy/terraform init
+terraform -chdir=deploy/terraform apply
+kubectl apply -f deploy/argocd/
+```
+
+The state file holds the database passwords in plain text. It is ignored by Git.
+Remove everything with `terraform -chdir=deploy/terraform destroy`.
+
+Terraform also writes `deploy/terraform/docscout-config`, a kubeconfig with
+admin credentials. It is ignored by Git and must never be committed.

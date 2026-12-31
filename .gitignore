@@ -1,3 +1,10 @@
 /bin/
 .env
 *.out
+
+# Terraform: state contains passwords
+.terraform/
+*.tfstate*
+*.tfvars
+crash.log
+deploy/terraform/*-config
